@@ -1,0 +1,30 @@
+# Python Virtual Environment
+.venv/
+venv/
+ENV/
+
+# Python caching
+__pycache__/
+*.py[cod]
+*$py.class
+
+# IDE configurations
+.idea/
+.vscode/
+.DS_Store
+
+# Local secrets/environment
+.env
+
+# Large/intermediate project data files
+data/raw/
+data/processed/
+data/processed/sections_split.parquet
+data/processed/split_diagnostics.csv
+data/processed/split_warnings.log
+data/processed/car_warnings.log
+
+# KEEP data/final/ files as they are tiny (<50KB) and required by the Streamlit dashboard
+!data/final/regression_dataset.parquet
+!data/final/master_dataset.parquet
+!data/final/regression_results.json
