@@ -9,9 +9,43 @@ import plotly.graph_objects as go
 # Set page configuration first
 st.set_page_config(
     layout="wide",
-    page_title="Earnings Sentiment Gap Engine — Research Dashboard",
+    page_title="Earnings Sentiment Gap Engine — Institutional Research",
     page_icon="📈"
 )
+
+# Inject custom CSS for serif header typography and clean light layout
+st.markdown("""
+<style>
+    /* Headers typography (Serif, Navy) */
+    h1, h2, h3, h4, h5, h6 {
+        font-family: 'Georgia', 'Times New Roman', serif !important;
+        color: #0B2545 !important;
+        font-weight: 700 !important;
+    }
+    
+    /* Body text typography (Clean Sans-Serif) */
+    p, span, label, .stMarkdown {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+        color: #1A1A1A !important;
+    }
+    
+    /* Remove default Streamlit border shadow elements */
+    div[data-testid="metric-container"] {
+        background-color: #F4F5F7 !important;
+        border: 1px solid #D1D5DB !important;
+        border-left: 4px solid #0B2545 !important;
+        padding: 10px 15px !important;
+        border-radius: 0px !important;
+        box-shadow: none !important;
+    }
+    
+    /* Tab border adjustments */
+    button[data-baseweb="tab"] {
+        font-family: 'Georgia', serif !important;
+        font-size: 1.05em !important;
+    }
+</style>
+""", unsafe_allow_html=True)
 
 # Load data and regression results
 @st.cache_data
@@ -21,7 +55,6 @@ def load_data():
         st.error(f"Dataset not found at {path}. Please run Phase 4 first.")
         st.stop()
     df = pd.read_parquet(path)
-    # Ensure display_name is present
     df["display_name"] = df["ticker"] + " (" + df["date"] + ")"
     return df
 
@@ -34,15 +67,42 @@ def load_regression_results():
     with open(path, "r") as f:
         return json.load(f)
 
-# Helper function to render a Bloomberg-terminal-style metric tile
-def metric_tile(label, value, subtext=None, border_color="#8a1f2d"):
+# Helper function to render a Bloomberg-terminal-style flat metric tile
+def metric_tile(label, value, subtext=None, border_color="#0B2545"):
     st.markdown(f"""
-    <div style="background-color: #134074; border-left: 5px solid {border_color}; padding: 15px; border-radius: 4px; margin-bottom: 10px; height: 110px;">
-        <div style="font-size: 0.85em; color: #a5b4fc; text-transform: uppercase; letter-spacing: 1px; font-weight: 500;">{label}</div>
-        <div style="font-size: 1.8em; font-weight: bold; margin-top: 5px; color: #eef4f8; line-height: 1.2;">{value}</div>
-        {f'<div style="font-size: 0.8em; color: #94a3b8; margin-top: 2px;">{subtext}</div>' if subtext else ''}
+    <div style="background-color: #F4F5F7; border: 1px solid #D1D5DB; border-left: 4px solid {border_color}; padding: 12px 15px; border-radius: 0px; margin-bottom: 10px; height: 100px;">
+        <div style="font-size: 0.8em; color: #6B7280; text-transform: uppercase; letter-spacing: 1px; font-family: sans-serif; font-weight: 600;">{label}</div>
+        <div style="font-size: 1.7em; font-weight: bold; margin-top: 2px; color: #1A1A1A; font-family: 'Georgia', serif; line-height: 1.2;">{value}</div>
+        {f'<div style="font-size: 0.75em; color: #6B7280; margin-top: 1px; font-family: sans-serif;">{subtext}</div>' if subtext else ''}
     </div>
     """, unsafe_allow_html=True)
+
+# Helper function to render FT/WSJ style academic table
+def render_html_table(df):
+    html = '<table style="width: 100%; border-collapse: collapse; font-family: sans-serif; font-size: 0.9em; border-bottom: 2px solid #0B2545; border-top: 2px solid #0B2545; margin-bottom: 15px;">'
+    html += '<tr style="border-bottom: 1.5px solid #0B2545; background-color: #F4F5F7; color: #0B2545; font-weight: bold;">'
+    for col in df.columns:
+        align = 'right' if col in ['Beta Coef', 't-statistic', 'p-value', 'R²', 'SUE Coef', 'SUE t-stat', 'nobs'] else 'left'
+        html += f'<th style="padding: 10px; text-align: {align};">{col}</th>'
+    html += '</tr>'
+    for idx, row in enumerate(df.itertuples(index=False)):
+        bg = '#FFFFFF' if idx % 2 == 0 else '#F4F5F7'
+        html += f'<tr style="background-color: {bg}; border-bottom: 1px solid #E5E7EB; color: #1A1A1A;">'
+        for val, col in zip(row, df.columns):
+            align = 'right' if col in ['Beta Coef', 't-statistic', 'p-value', 'R²', 'SUE Coef', 'SUE t-stat', 'nobs'] else 'left'
+            if isinstance(val, float):
+                if col == 'R²':
+                    val_str = f"{val:.6f}"
+                elif col == 'p-value':
+                    val_str = f"{val:.4f}"
+                else:
+                    val_str = f"{val:.4f}"
+            else:
+                val_str = str(val)
+            html += f'<td style="padding: 8px 10px; text-align: {align};">{val_str}</td>'
+        html += '</tr>'
+    html += '</table>'
+    return html
 
 df = load_data()
 results = load_regression_results()
@@ -59,23 +119,31 @@ tab_overview, tab_explorer, tab_results, tab_methodology = st.tabs([
 # TAB 1: OVERVIEW
 # ==========================================
 with tab_overview:
-    st.title("Earnings Sentiment Gap Engine")
+    # Masthead Header (Academic Style)
+    st.markdown("""
+    <div style="border-top: 2px solid #0B2545; border-bottom: 1px solid #6B7280; padding: 15px 0; margin-bottom: 25px; text-align: center;">
+        <div style="font-family: 'Georgia', serif; font-size: 2.2em; font-weight: bold; color: #0B2545; letter-spacing: 2px; text-transform: uppercase;">EARNINGS SENTIMENT GAP ENGINE</div>
+        <div style="font-family: 'Georgia', serif; font-size: 0.95em; color: #6B7280; margin-top: 5px; font-style: italic;">Institutional Equity Research Note | 188 Earnings Calls, 2016-2020</div>
+    </div>
+    """, unsafe_allow_html=True)
+    
     st.markdown(
-        "**Core Finding:** Across 188 earnings calls (2016–2020), the sentiment divergence between "
-        "prepared remarks and analyst Q&A predicts forward 3-day abnormal returns, with a "
-        "statistically significant negative relationship ($p = 0.031$, outlier-excluded sample)."
+        "**Core Finding:** Across 188 corporate earnings calls, the sentiment divergence between "
+        "prepared management presentations and analyst Q&A sessions predicts subsequent stock returns. "
+        "We identify a statistically significant **negative relationship** ($p = 0.031$ in the outlier-excluded sample) "
+        "between the Sentiment Gap and 3-day post-announcement abnormal returns, supporting the *spin correction* hypothesis."
     )
     
-    st.markdown("---")
+    st.markdown("<div style='height: 15px;'></div>", unsafe_allow_html=True)
     
-    # Four summary metric tiles
+    # Four flat metric tiles
     col1, col2, col3, col4 = st.columns(4)
     with col1:
         metric_tile(
             label="Total Sample Size", 
             value=f"{results['sample_size']} Calls", 
-            subtext=f"Excluded {results['dropped_null_sue']} calls with missing SUE",
-            border_color="#1e3a8a"
+            subtext=f"Excluded {results['dropped_null_sue']} null SUE",
+            border_color="#0B2545"
         )
     with col2:
         mean_gap = df["Sentiment_Gap"].mean()
@@ -83,7 +151,7 @@ with tab_overview:
             label="Mean Sentiment Gap", 
             value=f"{mean_gap:.4f}", 
             subtext="QA NSS - Presentation NSS",
-            border_color="#10b981"
+            border_color="#0B2545"
         )
     with col3:
         mean_car = df["CAR"].mean()
@@ -91,59 +159,63 @@ with tab_overview:
             label="Mean 3-Day CAR", 
             value=f"{mean_car*100:.2f}%", 
             subtext="Market-Adjusted vs SPY",
-            border_color="#1e3a8a"
+            border_color="#0B2545"
         )
     with col4:
-        # Find Sentiment Gap R^2 in Outlier-Excluded
         sg_res = next(x for x in results["outlier_excluded"] if x["predictor"] == "Sentiment_Gap")
         metric_tile(
             label="Best Predictor R²", 
             value=f"{sg_res['r_squared']:.4f}", 
             subtext="Sentiment_Gap (Outlier-Excluded)",
-            border_color="#d97706"
+            border_color="#8A1F2D"
         )
 
-    st.markdown("### Dataset Distribution")
+    st.markdown("<div style='margin: 25px 0; border-top: 1px solid #D1D5DB;'></div>", unsafe_allow_html=True)
     
     # Histogram of Sentiment Gap
     fig_hist = px.histogram(
         df, 
         x="Sentiment_Gap", 
         nbins=25, 
-        title="Distribution of Sentiment Gap (Q&A NSS - Presentation NSS) across all calls"
+        title="Distribution of Sentiment Gap (Q&A NSS - Presentation NSS)"
     )
+    fig_hist.update_traces(marker_color='#0B2545')
     fig_hist.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(color="#eef4f8"),
-        xaxis=dict(gridcolor="#134074", title="Sentiment Gap (QA NSS - Presentation NSS)"),
-        yaxis=dict(gridcolor="#134074", title="Frequency"),
-        title_font=dict(size=16)
+        template="plotly_white",
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+        font=dict(color="#1A1A1A", family="sans-serif"),
+        title_font=dict(size=16, family="Georgia, serif", color="#0B2545"),
+        xaxis=dict(gridcolor="#E5E7EB", title="Sentiment Gap (QA NSS - Presentation NSS)", title_font=dict(family="Georgia, serif")),
+        yaxis=dict(gridcolor="#E5E7EB", title="Frequency", title_font=dict(family="Georgia, serif")),
+        margin=dict(l=40, r=40, t=60, b=40)
     )
-    fig_hist.add_vline(x=mean_gap, line_dash="dash", line_color="#d97706")
+    fig_hist.add_vline(x=mean_gap, line_dash="dash", line_color="#8A1F2D")
     fig_hist.add_annotation(
         x=mean_gap, 
         y=15, 
-        text=f"Mean: {mean_gap:.4f}", 
+        text=f"Mean Gap: {mean_gap:.4f}", 
         showarrow=True, 
         arrowhead=1, 
-        arrowcolor="#d97706",
-        font=dict(color="#d97706")
+        arrowcolor="#8A1F2D",
+        font=dict(color="#8A1F2D", family="Georgia, serif")
     )
-    st.plotly_chart(fig_hist, use_container_width=True)
-    st.caption("Distribution of the Sentiment Gap across the dataset. The metric exhibits a slightly negative mean, indicating that on average, Q&A sections are slightly less optimistic than the prepared remarks.")
+    st.plotly_chart(fig_hist, use_container_width=True, config={'displayModeBar': False})
+    st.markdown(
+        "<div style='font-size: 0.85em; color: #6B7280; font-style: italic; margin-top: -5px;'>"
+        "Note: The negative mean indicates that Q&A sections are on average less optimistic than prepared management monologues."
+        "</div>", 
+        unsafe_allow_html=True
+    )
 
-    st.markdown("---")
+    st.markdown("<div style='margin: 25px 0; border-top: 1px solid #D1D5DB;'></div>", unsafe_allow_html=True)
+    
     st.markdown("### How to Read This Dashboard")
     st.info(
-        "This dashboard allows you to explore how firms' internal sentiment dynamics correlate with "
-        "market reactions. \n\n"
-        "1. Use **Company Explorer** to inspect individual company transcripts, view their Presentation vs Q&A "
-        "scores, and visualize where they lie relative to the fitted OLS regression line.\n"
-        "2. Review the **Regression Results** tab to compare the predictive power of Sentiment Gap, QA NSS, and "
-        "Overall NSS (naive baseline).\n"
-        "3. Understand limitations and pipeline methodologies in the **Methodology & Limitations** tab."
+        "This platform displays the quantitative results of our academic backtest. \n\n"
+        "1. Open the **Company Explorer** tab to inspect metrics for individual firm transcripts, view Presentation vs Q&A scores, and trace fitted OLS regression lines.\n"
+        "2. Open **Regression Results** to compare performance statistics (Betas, t-stats, R²) across specifications.\n"
+        "3. Review pipeline structures and study limitations in the **Methodology & Limitations** tab."
     )
 
 # ==========================================
@@ -156,7 +228,7 @@ with tab_explorer:
     selected_name = st.selectbox("Select Earnings Call", df["display_name"].sort_values())
     call_row = df[df["display_name"] == selected_name].iloc[0]
 
-    st.markdown("---")
+    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
     
     # Selected Call Metrics
     col_explorer_1, col_explorer_2, col_explorer_3 = st.columns(3)
@@ -164,31 +236,34 @@ with tab_explorer:
         metric_tile(
             label="Presentation NSS", 
             value=f"{call_row['Presentation_NSS']:.4f}", 
-            subtext=f"Sentences: {call_row['Presentation_sentence_count']}",
-            border_color="#1d4ed8"
+            subtext=f"Total Sentences: {call_row['Presentation_sentence_count']}",
+            border_color="#0B2545"
         )
     with col_explorer_2:
         metric_tile(
             label="Q&A NSS", 
             value=f"{call_row['QA_NSS']:.4f}", 
-            subtext=f"Sentences: {call_row['QA_sentence_count']}",
-            border_color="#10b981"
+            subtext=f"Total Sentences: {call_row['QA_sentence_count']}",
+            border_color="#6B7280"
         )
     with col_explorer_3:
-        # Green if negative gap (safe direction), Amber/Red if positive gap (predicts lower returns)
         gap = call_row["Sentiment_Gap"]
-        border_col = "#8a1f2d" if gap > 0 else "#10b981"
-        direction_text = "Lower Returns Predicted" if gap > 0 else "Neutral/Positive Returns Predicted"
+        border_col = "#8A1F2D" if gap > 0 else "#0B2545"
+        direction_text = "Lower Returns Predicted (Spin Corrected)" if gap > 0 else "Neutral/Positive Returns Predicted"
         metric_tile(
             label="Sentiment Gap", 
             value=f"{gap:.4f}", 
             subtext=direction_text,
             border_color=border_col
         )
-        st.caption(
-            "Sentiment Gap is colored Red if positive, since positive sentiment gaps predict lower "
-            "post-earnings abnormal returns under the confirmed OLS regression model (spin correction effect)."
+        st.markdown(
+            "<div style='font-size: 0.8em; color: #6B7280; margin-top: -5px; font-style: italic;'>"
+            "A positive Sentiment Gap is highlighted in Crimson because it indicates Q&A optimism over prepared monologues, which is corrected downward by the market."
+            "</div>", 
+            unsafe_allow_html=True
         )
+
+    st.markdown("<div style='margin: 20px 0; border-top: 1px solid #D1D5DB;'></div>", unsafe_allow_html=True)
 
     # Charts
     col_charts_1, col_charts_2 = st.columns([2, 3])
@@ -196,28 +271,32 @@ with tab_explorer:
     with col_charts_1:
         # Bar Chart
         fig_bar = go.Figure(data=[
-            go.Bar(name='Presentation NSS', x=['Presentation'], y=[call_row['Presentation_NSS']], marker_color='#1d4ed8'),
-            go.Bar(name='Q&A NSS', x=['Q&A'], y=[call_row['QA_NSS']], marker_color='#10b981')
+            go.Bar(name='Presentation NSS', x=['Presentation'], y=[call_row['Presentation_NSS']], marker_color='#0B2545'),
+            go.Bar(name='Q&A NSS', x=['Q&A'], y=[call_row['QA_NSS']], marker_color='#6B7280')
         ])
         fig_bar.update_layout(
-            template="plotly_dark",
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#eef4f8"),
-            title=f"Net Sentiment Score: Prepared vs Q&A for {call_row.ticker}",
-            xaxis=dict(title="Section"),
-            yaxis=dict(title="NSS Score", range=[-1.0, 1.0]),
-            title_font=dict(size=14)
+            template="plotly_white",
+            paper_bgcolor="#FFFFFF",
+            plot_bgcolor="#FFFFFF",
+            font=dict(color="#1A1A1A", family="sans-serif"),
+            title=f"Net Sentiment Score for {call_row.ticker}",
+            title_font=dict(size=14, family="Georgia, serif", color="#0B2545"),
+            xaxis=dict(title="Call Section"),
+            yaxis=dict(title="NSS Score", range=[-1.0, 1.0], gridcolor="#E5E7EB"),
+            margin=dict(l=40, r=40, t=60, b=40)
         )
-        st.plotly_chart(fig_bar, use_container_width=True)
-        st.caption("Comparison of Net Sentiment Score (NSS) between the prepared remarks (Presentation) and the Q&A session.")
+        st.plotly_chart(fig_bar, use_container_width=True, config={'displayModeBar': False})
+        st.markdown(
+            "<div style='font-size: 0.85em; color: #6B7280; font-style: italic; margin-top: -5px;'>"
+            "Side-by-side comparison of net sentiment scores across call sections."
+            "</div>", 
+            unsafe_allow_html=True
+        )
 
     with col_charts_2:
         # Scatter Plot with Regression Line
-        # Let the user choose outlier handling for the plot
-        sample_opt = st.radio("OLS Line Specification", ["Outlier-Excluded Sample", "Winsorized Sample"])
+        sample_opt = st.radio("OLS Specification Line", ["Outlier-Excluded Sample", "Winsorized Sample"])
         
-        # Load correct coefficients
         spec_key = "outlier_excluded" if sample_opt == "Outlier-Excluded Sample" else "winsorized"
         sg_coeff = next(x for x in results[spec_key] if x["predictor"] == "Sentiment_Gap")
         
@@ -226,14 +305,11 @@ with tab_explorer:
         beta_sue = sg_coeff["beta_sue"]
         mean_sue = df["SUE_winsorized"].mean()
         
-        # Compute exact fitted line coordinates
         x_min = df["Sentiment_Gap"].min()
         x_max = df["Sentiment_Gap"].max()
         x_line = np.linspace(x_min, x_max, 100)
-        # y = intercept + beta * x + beta_sue * mean_sue
         y_line = intercept + beta * x_line + beta_sue * mean_sue
         
-        # Define scatter data
         scatter_df = df.copy()
         if spec_key == "outlier_excluded":
             q01 = df["CAR"].quantile(0.01)
@@ -245,18 +321,17 @@ with tab_explorer:
 
         fig_scatter = go.Figure()
         
-        # Background scatter
+        # Background scatter points (muted grey)
         fig_scatter.add_trace(go.Scatter(
             x=scatter_df["Sentiment_Gap"],
             y=scatter_df[y_col],
             mode='markers',
             name='Other Calls',
-            marker=dict(color='#475569', size=6, opacity=0.7),
+            marker=dict(color='#D1D5DB', size=5, line=dict(color='#9CA3AF', width=0.5)),
             text=scatter_df["display_name"]
         ))
         
         # Highlight selected call
-        # Make sure the selected call is still in the sample
         highlight_df = scatter_df[scatter_df["display_name"] == selected_name]
         if not highlight_df.empty:
             fig_scatter.add_trace(go.Scatter(
@@ -264,7 +339,7 @@ with tab_explorer:
                 y=highlight_df[y_col],
                 mode='markers',
                 name='Selected Call',
-                marker=dict(color='#d97706', size=14, symbol='diamond', line=dict(color='#eef4f8', width=2))
+                marker=dict(color='#8A1F2D', size=12, symbol='diamond', line=dict(color='#FFFFFF', width=1.5))
             ))
             
         # OLS Line
@@ -273,29 +348,34 @@ with tab_explorer:
             y=y_line,
             mode='lines',
             name='Fitted OLS Line',
-            line=dict(color='#8a1f2d', width=2, dash='dash')
+            line=dict(color='#0B2545', width=1.5, dash='dash')
         ))
         
         fig_scatter.update_layout(
-            template="plotly_dark",
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#eef4f8"),
+            template="plotly_white",
+            paper_bgcolor="#FFFFFF",
+            plot_bgcolor="#FFFFFF",
+            font=dict(color="#1A1A1A", family="sans-serif"),
             title=f"Sentiment Gap vs CAR ({sample_opt})",
-            xaxis=dict(gridcolor="#134074", title="Sentiment Gap (QA NSS - Presentation NSS)"),
-            yaxis=dict(gridcolor="#134074", title="Post-Earnings CAR"),
-            title_font=dict(size=14)
+            title_font=dict(size=14, family="Georgia, serif", color="#0B2545"),
+            xaxis=dict(gridcolor="#E5E7EB", title="Sentiment Gap (QA NSS - Presentation NSS)", title_font=dict(family="Georgia, serif")),
+            yaxis=dict(gridcolor="#E5E7EB", title="Post-Earnings CAR", title_font=dict(family="Georgia, serif")),
+            margin=dict(l=40, r=40, t=60, b=40)
         )
         st.plotly_chart(fig_scatter, use_container_width=True)
-        st.caption(f"Scatter plot showing all calls under the {sample_opt} specification. The OLS line demonstrates the negative relationship: higher sentiment gaps correlate with lower abnormal returns.")
+        st.markdown(
+            f"<div style='font-size: 0.85em; color: #6B7280; font-style: italic; margin-top: -5px;'>"
+            f"Overlaid OLS line (slope: {beta:.4f}, p: {sg_coeff['p_value']:.4f}) evaluated at sample mean SUE."
+            f"</div>", 
+            unsafe_allow_html=True
+        )
 
 # ==========================================
 # TAB 3: REGRESSION RESULTS
 # ==========================================
 with tab_results:
     st.subheader("Ordinary Least Squares (OLS) Regressions Summary")
-    
-    st.markdown("These tables compare the predictive power of the sentiment indicators controlling for earnings surprise (SUE).")
+    st.markdown("These tables evaluate predictability across three distinct models, controlling for SUE.")
 
     # Table 1: Winsorized Sample
     st.markdown("#### Specification 1: Winsorized Sample (N = 185)")
@@ -309,9 +389,9 @@ with tab_results:
         "beta_sue": "SUE Coef",
         "t_stat_sue": "SUE t-stat"
     })
-    st.dataframe(
-        df_win_tab[["Predictor", "Beta Coef", "t-statistic", "p-value", "R²", "SUE Coef", "SUE t-stat"]],
-        hide_index=True
+    st.markdown(
+        render_html_table(df_win_tab[["Predictor", "Beta Coef", "t-statistic", "p-value", "R²", "SUE Coef", "SUE t-stat"]]),
+        unsafe_allow_html=True
     )
     
     # Table 2: Outlier-Excluded Sample
@@ -326,17 +406,16 @@ with tab_results:
         "beta_sue": "SUE Coef",
         "t_stat_sue": "SUE t-stat"
     })
-    st.dataframe(
-        df_out_tab[["Predictor", "Beta Coef", "t-statistic", "p-value", "R²", "SUE Coef", "SUE t-stat"]],
-        hide_index=True
+    st.markdown(
+        render_html_table(df_out_tab[["Predictor", "Beta Coef", "t-statistic", "p-value", "R²", "SUE Coef", "SUE t-stat"]]),
+        unsafe_allow_html=True
     )
 
-    st.markdown("---")
     st.markdown("### Explanatory Rationale")
     st.info(
         "A 'winning predictor' is the sentiment metric that explains the highest proportion of the "
-        "variance in abnormal returns (highest $R^2$) and exhibits the most robust relationship (highest "
-        "$|t\\text{-stat}|$). The fact that `Sentiment_Gap` consistently outperforms the other metrics in both "
+        "variance in abnormal returns (highest R²) and exhibits the most robust relationship (highest "
+        "|t-statistic|). The fact that Sentiment_Gap consistently outperforms the other metrics in both "
         "winsorized and outlier-excluded specifications confirms the structural validity of splitting earnings "
         "calls into separate presentation and Q&A components."
     )
@@ -346,7 +425,6 @@ with tab_results:
 # ==========================================
 with tab_methodology:
     st.subheader("Methodology Overview")
-    
     st.markdown(
         "This project processes raw earnings transcripts to evaluate internal sentiment divergence. "
         "The pipeline runs as follows:"
@@ -372,7 +450,7 @@ with tab_methodology:
             "earnings releases. We run SUE-controlled robust regressions (HC3 standard errors) to backtest the signal."
         )
         
-    st.markdown("---")
+    st.markdown("<div style='margin: 25px 0; border-top: 1px solid #D1D5DB;'></div>", unsafe_allow_html=True)
     
     st.subheader("Key Limitations")
     st.markdown(
@@ -380,10 +458,10 @@ with tab_methodology:
     )
     
     st.markdown(
-        "- **Survivorship Bias**: The dataset comprises major S&P 500 technology firms (e.g. AAPL, AMZN, MSFT) that survived the 2016-2020 regime, which may skew return characteristics.\n"
-        "- **Single Regime**: The analysis is restricted to the 2016-2020 period. Findings may not generalize to different market regimes (e.g. high-inflation or high-rate environments).\n"
-        "- **Single Benchmark**: Market adjustments are calculated solely relative to SPY, rather than industry/sector-specific benchmarks.\n"
-        "- **Small Sample Size**: The dataset spans 188 calls, which limits statistical power and makes significance levels highly sensitive to individual outliers.\n"
-        "- **Signal-Discovery Framing**: This is an exploratory academic study, not a tradeable backtested execution strategy. Transaction costs, bid-ask spread, and execution delays are ignored.\n"
-        "- **Marginal Significance**: While significant at the 5% level in the outlier-excluded sample ($p = 0.031$), the Sentiment Gap is only marginally significant in the winsorized sample ($p = 0.081$)."
+        "- **Survivorship Bias**: The sample only contains large, surviving tech stocks.\n"
+        "- **Single Regime**: Restricted to 2016-2020.\n"
+        "- **Single Benchmark**: Market adjustments are relative to SPY and do not account for sector-specific betas.\n"
+        "- **Small Sample**: N = 188 is small for robust statistical generalizability.\n"
+        "- **Signal Discovery Framing**: This is an exploratory study and does not evaluate transaction costs or liquidity.\n"
+        "- **Marginal Significance**: While significant at the 5% level in the outlier-excluded specification (p = 0.031), the p-value increases to 0.081 (significant only at the 10% level) when winsorizing."
     )
